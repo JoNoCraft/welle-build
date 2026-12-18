@@ -13,10 +13,26 @@ jobs:
         run: |
           cat > build.sh <<'SCRIPT'
           set -eux
-          apk add --no-cache build-base cmake git pkgconf linux-headers bash xxd \
+          apk add --no-cache build-base cmake git pkgconf linux-headers bash xxd curl \
             faad2-dev mpg123-dev lame-dev
-          # Statische Bibliotheken, falls als eigene Pakete vorhanden (Fehler hier sind ok)
-          apk add --no-cache faad2-static mpg123-static lame-static || true
+          # Statische Bibliotheken einzeln versuchen (nicht jedes Paket existiert)
+          for p in faad2-static mpg123-static lame-static; do
+            apk add --no-cache "$p" && echo "OK: $p" || echo "FEHLT: $p"
+          done
+          ls -l /usr/lib/libfaad* /usr/lib/libmpg123* /usr/lib/libmp3lame* || true
+
+          # lame notfalls aus dem Quellcode statisch bauen
+          if [ ! -f /usr/lib/libmp3lame.a ]; then
+            echo "libmp3lame.a fehlt -> baue lame aus dem Quellcode"
+            cd /tmp
+            curl -fL -o lame.tgz https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+            tar xf lame.tgz
+            cd lame-3.100
+            ./configure --disable-shared --enable-static --disable-frontend --disable-decoder --prefix=/usr/local
+            make -j"$(nproc)"
+            make install
+            cd /
+          fi
 
           git clone --depth 1 --recurse-submodules https://github.com/AlbrechtL/welle.io.git /src
           cd /src
@@ -26,6 +42,7 @@ jobs:
             -DBUILD_WELLE_IO=OFF -DBUILD_WELLE_CLI=ON \
             -DKISS_FFT=ON -DRTLSDR=OFF -DAIRSPY=OFF -DSOAPYSDR=OFF \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_FIND_LIBRARY_SUFFIXES=.a \
             -DCMAKE_EXE_LINKER_FLAGS="-static"
           cmake --build /build -j"$(nproc)"
 
