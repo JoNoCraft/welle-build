@@ -1,0 +1,52 @@
+name: Build welle-cli (static ARM64)
+
+# Manuell starten: Actions -> "Build welle-cli (static ARM64)" -> Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Kostenloser ARM64-Runner (nur für öffentliche Repositories).
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Build script schreiben
+        run: |
+          cat > build.sh <<'SCRIPT'
+          set -eux
+          apk add --no-cache build-base cmake git pkgconf linux-headers bash \
+            faad2-dev mpg123-dev lame-dev
+          # Statische Bibliotheken, falls als eigene Pakete vorhanden (Fehler hier sind ok)
+          apk add --no-cache faad2-static mpg123-static lame-static || true
+
+          git clone --depth 1 --recurse-submodules https://github.com/AlbrechtL/welle.io.git /src
+          cd /src
+          git log -1 --format='welle.io Commit: %H'
+
+          cmake -S . -B /build \
+            -DBUILD_WELLE_IO=OFF -DBUILD_WELLE_CLI=ON \
+            -DKISS_FFT=ON -DRTLSDR=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXE_LINKER_FLAGS="-static"
+          cmake --build /build -j"$(nproc)"
+
+          BIN="$(find /build -name welle-cli -type f | head -n1)"
+          echo "Gefunden: $BIN"
+          strip "$BIN" || true
+          cp "$BIN" /out/libwelle_cli.so
+
+          echo "=== file ==="
+          file /out/libwelle_cli.so || true
+          echo "=== Hilfe (rtl_tcp muss auftauchen) ==="
+          /out/libwelle_cli.so -h || true
+          /out/libwelle_cli.so -h 2>&1 | grep -i "rtl_tcp" || echo "WARNUNG: rtl_tcp nicht in der Hilfe gefunden"
+          SCRIPT
+          mkdir -p out
+
+      - name: Im Alpine-Container bauen
+        run: docker run --rm -v "$PWD:/w" -v "$PWD/out:/out" -w /w alpine:3.20 sh /w/build.sh
+
+      - name: Binary hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: libwelle_cli
+          path: out/libwelle_cli.so
