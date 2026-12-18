@@ -34,6 +34,16 @@ jobs:
             cd /
           fi
 
+          # Wo eine statische Version existiert, die dynamische entfernen, damit der Linker keine Wahl hat
+          for lib in mp3lame faad mpg123; do
+            if [ -f "/usr/lib/lib$lib.a" ] || [ -f "/usr/local/lib/lib$lib.a" ]; then
+              rm -f /usr/lib/lib$lib.so* /usr/local/lib/lib$lib.so*
+              echo "statisch: $lib"
+            else
+              echo "WARNUNG: keine statische Version von $lib"
+            fi
+          done
+
           git clone --depth 1 --recurse-submodules https://github.com/AlbrechtL/welle.io.git /src
           cd /src
           git log -1 --format='welle.io Commit: %H'
@@ -42,6 +52,7 @@ jobs:
             -DBUILD_WELLE_IO=OFF -DBUILD_WELLE_CLI=ON \
             -DKISS_FFT=ON -DRTLSDR=OFF -DAIRSPY=OFF -DSOAPYSDR=OFF \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/usr/local \
             -DCMAKE_FIND_LIBRARY_SUFFIXES=.a \
             -DCMAKE_EXE_LINKER_FLAGS="-static"
           cmake --build /build -j"$(nproc)"
