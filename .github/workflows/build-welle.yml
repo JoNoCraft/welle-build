@@ -13,7 +13,7 @@ jobs:
         run: |
           cat > build.sh <<'SCRIPT'
           set -eux
-          apk add --no-cache build-base cmake git pkgconf linux-headers bash \
+          apk add --no-cache build-base cmake git pkgconf linux-headers bash xxd \
             faad2-dev mpg123-dev lame-dev
           # Statische Bibliotheken, falls als eigene Pakete vorhanden (Fehler hier sind ok)
           apk add --no-cache faad2-static mpg123-static lame-static || true
